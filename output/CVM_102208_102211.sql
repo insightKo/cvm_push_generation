@@ -3,20 +3,21 @@
 --   102209 «Активируй 50% кешбэка на игристое» — Отток и Спящие, 04–06.12;
 --   102210 «Вернём 200р. монетами с покупки крепких напитков» — Активные, Активные LFL и Новые, пт–вс 11–13.12;
 --   102211 «Активируй 30% кешбэка на крепкие напитки» — Отток и Спящие, 11–13.12.
--- Списки:
---   102208 — офлайн и омни (ID_SALE_CHANNEL 1, 2), + I_CONTACT (HAS_PUSH = 1, TOKENS = 1), минус I_GLOBAL_CG, минус I_FRAUD_CONTACT;
---     КГ 5 % (RN/20 по BUDGET), подбор, пока средние ЦГ и КГ не разойдутся меньше чем на 0,05 % (до 1 000 попыток, берётся лучшая);
---   102210 — копия списка 102208 вместе с КГ (та же аудитория обе недели; блок 4, ждёт только 102208);
---   102209 и 102211 — копия списков серий 102202 (Отток) и 102203 (Спящие) вместе с КГ (Елена: «сегмент для случайных, отток
---     и спящих один и тот же до конца месяца»).
+-- Списки — отдельная выборка на каждую акцию со своей КГ (Елена: «по акциям на пт и вс отдельные выборки каждую неделю»):
+--   102208, 102210 — Активные, Активные LFL и Новые офлайна и омни (ID_SALE_CHANNEL 1, 2), + I_CONTACT (HAS_PUSH = 1, TOKENS = 1),
+--     минус I_GLOBAL_CG, минус I_FRAUD_CONTACT; у каждой своя КГ 5 % (RN/20 по BUDGET);
+--   102209, 102211 — клиенты серий 102202 (Отток) и 102203 (Спящие) без их КГ (сегмент тот же до конца месяца, КГ серий чистые);
+--     у каждой акции своя КГ 10 % (RN/10 по LTV), отдельно по Оттоку и Спящим.
+--   Подбор КГ: пока средние ЦГ и КГ не разойдутся меньше чем на 0,05 % (до 1 000 попыток, берётся лучшая).
 -- Механики: 16 «Кешбэк X% с покупки категории» (102208, 102209, 102211), 8 «Кешбэк X р. с покупки категории» (102210).
 --   LOAD_TO_ML = 0 (акции с выгодой в Manzana Online), LOAD_TO_MC = 1 (PUSH). Период «после»: финиш + 1 … сгорание монет
 --   (следующее воскресенье: 13.12 и 20.12).
 -- Замер 30.11 (sql-senior): SEGMENT 1–3 на пуш без ГКГ и фрода — 2 860 460; I_CVM_CONTACT SEGMENT 1–3 — 5 780 060.
 --
 -- Скрипт для обменника (CVM_API_nightly повторяет до успеха): шапки — только отсутствующие (номер занят другой акцией —
---   ошибка 16, ничего не пишется); список уже есть — блок пропускается; прочитано меньше ~95 % замера — ошибка 16, раннер
---   повторит; нет списков серий 102202/102203 — ошибка 16, раннер повторит (их пишет CVM_102201_102207.sql).
+--   ошибка 16, ничего не пишется); списки уже есть хотя бы у одной из 4 акций — сборка пропускается (пишутся одним INSERT);
+--   прочитано меньше ~95 % замера — ошибка 16, раннер повторит; нет списков серий 102202/102203 — ошибка 16, раннер повторит
+--   (их пишет CVM_102201_102207.sql).
 
 SET QUOTED_IDENTIFIER ON
 SET ANSI_NULLS ON
@@ -66,30 +67,49 @@ GO
 
 
 -- ==================================================================================
--- 2. 102208: АКТИВНЫЕ, АКТИВНЫЕ LFL И НОВЫЕ — СПИСОК И КГ 5 %
+-- 2. ОТДЕЛЬНЫЕ ВЫБОРКИ 102208–102211 И КГ
 -- ==================================================================================
 
-if cast(getdate() as date) > '2026-12-06'
+if cast(getdate() as date) > '2026-12-13'
 begin
-	raiserror(N'102208: акция прошла — список не собирается', 10, 1)
+	raiserror(N'102208–102211: акции прошли — списки не собираются', 10, 1)
 	return
 end
-if (select count(distinct ID_PROMO) from I_PROMO (nolock) where ID_COMPANY = 1 and ID_PROMO between 102208 and 102211) <> 4
+if (select count(distinct ID_PROMO) from I_PROMO (nolock) where ID_COMPANY = 1 and ID_PROMO in (102208, 102209, 102210, 102211)) <> 4
 begin
-	raiserror(N'102208–102211: в I_PROMO не все 4 шапки — списки не собраны', 16, 1)
+	raiserror(N'102208–102211: в I_PROMO не все шапки — списки не собраны', 16, 1)
 	return
 end
-if exists (select 1 from I_PROMO_OFFER (nolock) where ID_PROMO = 102208)
+if (select count(distinct ID_PROMO) from I_PROMO_OFFER (nolock) where ID_PROMO in (102202, 102203)) <> 2
 begin
-	raiserror(N'102208: список уже в I_PROMO_OFFER — сборка пропущена', 10, 1)
+	raiserror(N'102208–102211: нет списков серий 102202/102203 — списки не собраны, раннер повторит', 16, 1)
+	return
+end
+if exists (select 1 from I_PROMO_OFFER (nolock) where ID_PROMO in (102208, 102209, 102210, 102211))
+begin
+	raiserror(N'102208–102211: списки уже в I_PROMO_OFFER — сборка пропущена', 10, 1)
 	return
 end
 
 declare @msg nvarchar(400)
 
+-- акция → источник: SRC 0 — новая выборка Активных, Активных LFL и Новых; иначе — клиенты серии без её КГ.
+-- PART: 1 — КГ 5 % (RN/20 по BUDGET); 4 Случайные, 5 Отток, 6 Спящие — КГ 10 % (RN/10 по LTV); КГ по каждой акции и части своя
+drop table if exists #map
+select *
+into #map
+from (values
+	  (102208, 0, 1)
+	, (102209, 102202, 5)
+	, (102209, 102203, 6)
+	, (102210, 0, 1)
+	, (102211, 102202, 5)
+	, (102211, 102203, 6)
+) as v (ID_PROMO, SRC, PART)
+
+-- Активные, Активные LFL и Новые офлайна и омни
 drop table if exists #a
 select	ID_CONTACT
-		, SEGMENT = max(SEGMENT)
 		, NSEG = count(distinct SEGMENT)
 into #a
 from I_CVM_CONTACT (nolock)
@@ -102,32 +122,26 @@ option (maxdop 4)
 
 if exists (select 1 from #a where NSEG > 1)
 begin
-	raiserror(N'102208: у клиента два сегмента в I_CVM_CONTACT (компания 1, орг. 1) — список не собран', 16, 1)
+	raiserror(N'102208–102211: у клиента два сегмента в I_CVM_CONTACT (компания 1, орг. 1) — списки не собраны', 16, 1)
 	return
 end
 
 create clustered columnstore index cci_a on #a
 
+-- защита от неполного чтения (замер 30.11: I_CVM_CONTACT SEGMENT 1–3 — 5 780 060, на пуш — 2 860 460)
 declare @n_a bigint = (select count(*) from #a)
 if @n_a < 5400000
 begin
-	set @msg = concat(N'102208: Активных, LFL и Новых ', @n_a, N' — меньше ожидаемого (неполное чтение?), список не собран')
+	set @msg = concat(N'102208–102211: Активных, LFL и Новых ', @n_a, N' — меньше ожидаемого (неполное чтение?), списки не собраны')
 	raiserror(@msg, 16, 1)
 	return
 end
 
-drop table if exists #x
-
-select	ID_PROMO = 102208
-		, a.ID_CONTACT
-		, CONTROL_GROUP = 0
-		, ID_ORGANIZATION = 1
-		, LOAD_TO_ML = 0
-		, ID_COMPANY = 1
+-- пуш, минус I_GLOBAL_CG, минус I_FRAUD_CONTACT
+drop table if exists #an
+select	a.ID_CONTACT
 		, CRM_GUID = max(b.CRM_GUID)
-		, LOAD_TO_MC = 1
-		, PART = 1
-into #x
+into #an
 from	  #a as a
 		inner join I_CONTACT as b (nolock)
 		on a.ID_CONTACT = b.ID_CONTACT
@@ -139,17 +153,52 @@ where b.HAS_PUSH = 1 and b.TOKENS = 1
 	and not exists (select 1 from I_FRAUD_CONTACT as f (nolock) where f.ID_CONTACT = a.ID_CONTACT and f.ID_COMPANY = 1)
 group by a.ID_CONTACT
 
-create clustered columnstore index cci_x on #x
+create clustered columnstore index cci_an on #an
 
-declare @x1 bigint = (select count(*) from #x)
-if @x1 < 2700000
+declare @n_an bigint = (select count(*) from #an)
+if @n_an < 2700000
 begin
-	set @msg = concat(N'102208: на пуш ', @x1, N' — меньше ожидаемого (неполное чтение I_CONTACT?), список не собран')
+	set @msg = concat(N'102208–102211: Активных, LFL и Новых на пуш ', @n_an, N' — меньше ожидаемого (неполное чтение I_CONTACT?), списки не собраны')
 	raiserror(@msg, 16, 1)
 	return
 end
 
-set @msg = concat(N'102208: клиентов ', @n_a, N', строк списка ', @x1)
+-- клиенты серий без их КГ (Елена: сегмент Случайных, Оттока и Спящих один и тот же до конца месяца; КГ серий — без наших акций)
+drop table if exists #ser
+select	ID_PROMO
+		, ID_CONTACT
+		, CRM_GUID = max(CRM_GUID)
+into #ser
+from I_PROMO_OFFER (nolock)
+where ID_PROMO in (102202, 102203) and ID_COMPANY = 1 and CONTROL_GROUP = 0
+group by ID_PROMO, ID_CONTACT		-- под NOLOCK строка, которую в этот момент обновляет «MCI List to ML», может прочитаться дважды
+
+create clustered columnstore index cci_ser on #ser
+
+drop table if exists #x
+select	m.ID_PROMO, n.ID_CONTACT, CONTROL_GROUP = 0, ID_ORGANIZATION = 1, LOAD_TO_ML = 0, ID_COMPANY = 1, n.CRM_GUID, LOAD_TO_MC = 1, m.PART
+into #x
+from #map as m
+	join #an as n
+	on m.SRC = 0
+union all
+select	m.ID_PROMO, s.ID_CONTACT, 0, 1, 0, 1, s.CRM_GUID, 1, m.PART
+from #map as m
+	join #ser as s
+	on s.ID_PROMO = m.SRC
+
+create clustered columnstore index cci_x on #x
+
+-- клиент в акции один раз (у акций на Отток и Спящих два источника — клиент не может быть в обоих)
+if exists (select ID_PROMO, ID_CONTACT from #x group by ID_PROMO, ID_CONTACT having count(*) > 1)
+begin
+	raiserror(N'102208–102211: клиент попал в акцию дважды — списки не собраны', 16, 1)
+	return
+end
+
+declare @n_ser bigint = (select count(*) from #ser)
+declare @n_x bigint = (select count(*) from #x)
+set @msg = concat(N'102208–102211: Активных, LFL и Новых на пуш ', @n_an, N', клиентов серий без КГ ', @n_ser, N', строк списков ', @n_x)
 raiserror(@msg, 0, 1) with nowait
 
 
@@ -158,10 +207,10 @@ drop table if exists #t
 select	a.ID_PROMO
 		, a.PART
 		, a.ID_CONTACT
-		, COST_DISCOUNT = round(sum(b.BUDGET)/10,0)
-		, COST_DISCOUNT1 = sum(b.BUDGET)
-		, MIN_DATA = min(FIRST_DATA)
-		, LAST_DATA = max(LAST_DATA)
+		, COST_DISCOUNT = round(sum(iif(a.PART = 1, b.BUDGET, b.LTV))/10,0)
+		, COST_DISCOUNT1 = sum(iif(a.PART = 1, b.BUDGET, b.LTV))
+		, MIN_DATA = min(b.FIRST_DATA)
+		, LAST_DATA = max(b.LAST_DATA)
 into #t
 from	#x as a
 	join I_CVM_CONTACT b (nolock)
@@ -173,89 +222,120 @@ group by a.ID_PROMO, a.PART, a.ID_CONTACT
 
 create clustered columnstore index cci_t on #t
 
-if (select count(*) from #t) <> (select count(*) from #x)
+-- защита: I_CVM_CONTACT пересчитали между чтениями — у части строк списка нет строки для подбора КГ
+if (select count(*) from #t) <> @n_x
 begin
-	raiserror(N'102208: не у всех клиентов списка прочитана строка I_CVM_CONTACT — список не собран, раннер повторит', 16, 1)
+	raiserror(N'102208–102211: не у всех клиентов списков прочитана строка I_CVM_CONTACT — списки не собраны, раннер повторит', 16, 1)
 	return
 end
 
 
--- КГ 5 % (RN/20 по BUDGET)
+-- КГ по каждой акции и части
+drop table if exists #cg
+create table #cg (ID_PROMO int, ID_CONTACT int)
 drop table if exists #best_cg
 create table #best_cg (ID_CONTACT int)
 
-declare @error float = 1.0, @best float = null, @iter int = 0
+declare @p int, @part int, @div int, @error float, @best float, @iter int
 
-drop table if exists #tp
-select ID_CONTACT, COST_DISCOUNT1
-		, SEGMENT = ROW_NUMBER() over (order by MIN_DATA, COST_DISCOUNT, LAST_DATA) / 20
-into #tp
-from #t
+drop table if exists #parts
+select distinct ID_PROMO, PART into #parts from #t
 
-create clustered columnstore index cci_tp on #tp
+declare parts cursor local fast_forward for
+	select ID_PROMO, PART from #parts
+open parts
+fetch next from parts into @p, @part
 
-while @error >= 0.0005 and @iter < 1000
+while @@fetch_status = 0
 begin
-
-drop table if exists #local_cg
-
-;with n as (
-select ID_CONTACT
-		, R = ROW_NUMBER() over (partition by SEGMENT order by newid())
-from #tp
-)
-select ID_CONTACT
-		, CONTROL_GROUP=1
-into #local_cg
-from n
-where R=1
-
-drop table if exists #stat;
-;with t as (
-select CG = IIF(b.ID_CONTACT is not NULL, 1,0)
-		, c.COST_DISCOUNT1
-from	#tp as c
-		left join #local_cg as b
-		on c.ID_CONTACT=b.ID_CONTACT
-)
-select	CG
-		, COST_DISCOUNT= sum(COST_DISCOUNT1)/ count(*)
-		, COUNT_CLIENT = count(*)
-into #stat
-from t
-group by CG
-;
-
-set @error = isnull((select abs(a.COST_DISCOUNT - b.COST_DISCOUNT) / nullif(a.COST_DISCOUNT, 0)
-		from #stat a
-			join #stat b
-				on a.CG = 0
-				and b.CG = 1
-		), 1.0)
-
-if @best is null or @error < @best
-begin
-	set @best = @error
+	set @div = iif(@part = 1, 20, 10)
+	set @error = 1.0
+	set @best = null
+	set @iter = 0
 	truncate table #best_cg
-	insert #best_cg (ID_CONTACT) select ID_CONTACT from #local_cg
-end
 
-set @iter += 1
-end
+	drop table if exists #tp
+	select ID_CONTACT, COST_DISCOUNT1
+			, SEGMENT = ROW_NUMBER() over (order by MIN_DATA, COST_DISCOUNT, LAST_DATA) / @div
+	into #tp
+	from #t
+	where ID_PROMO = @p and PART = @part
 
-set @msg = concat(N'102208: КГ ', (select count(*) from #best_cg), N', попыток ', @iter, N', ошибка ', @best)
-raiserror(@msg, 0, 1) with nowait
+	create clustered columnstore index cci_tp on #tp
+
+	while @error >= 0.0005 and @iter < 1000
+	begin
+
+	drop table if exists #local_cg
+
+	;with n as (
+	select ID_CONTACT
+			, R = ROW_NUMBER() over (partition by SEGMENT order by newid())
+	from #tp
+	)
+	select ID_CONTACT
+			, CONTROL_GROUP=1
+	into #local_cg
+	from n
+	where R=1
+
+	drop table if exists #stat;
+	;with t as (
+	select CG = IIF(b.ID_CONTACT is not NULL, 1,0)
+			, c.COST_DISCOUNT1
+	from	#tp as c
+			left join #local_cg as b
+			on c.ID_CONTACT=b.ID_CONTACT
+	)
+	select	CG
+			, COST_DISCOUNT= sum(COST_DISCOUNT1)/ count(*)
+			, COUNT_CLIENT = count(*)
+	into #stat
+	from t
+	group by CG
+	;
+
+	set @error = isnull((select abs(a.COST_DISCOUNT - b.COST_DISCOUNT) / nullif(a.COST_DISCOUNT, 0)
+			from #stat a
+				join #stat b
+					on a.CG = 0
+					and b.CG = 1
+			), 1.0)
+
+	if @best is null or @error < @best
+	begin
+		set @best = @error
+		truncate table #best_cg
+		insert #best_cg (ID_CONTACT) select ID_CONTACT from #local_cg
+	end
+
+	set @iter += 1
+	end
+
+	set @msg = concat(@p, N' часть ', @part, N': КГ ', (select count(*) from #best_cg), N', попыток ', @iter, N', ошибка ', @best)
+	raiserror(@msg, 0, 1) with nowait
+
+	insert into #cg (ID_PROMO, ID_CONTACT)
+	select @p, ID_CONTACT from #best_cg
+
+	fetch next from parts into @p, @part
+end
+close parts
+deallocate parts
+
 
 UPDATE d
 SET CONTROL_GROUP=1
-from	#best_cg as a
+from	#cg as a
 		inner join  #x as d
 		on a.ID_CONTACT=d.ID_CONTACT
+		and a.ID_PROMO=d.ID_PROMO
 
 
-if exists (select 1 from I_PROMO_OFFER (nolock) where ID_PROMO = 102208)
+-- списки записал другой запуск, пока подбиралась КГ
+if exists (select 1 from I_PROMO_OFFER (nolock) where ID_PROMO in (102208, 102209, 102210, 102211))
 begin
-	raiserror(N'102208: список записан другим запуском — вставка пропущена', 10, 1)
+	raiserror(N'102208–102211: списки записаны другим запуском — вставка пропущена', 10, 1)
 	return
 end
 
@@ -263,94 +343,11 @@ INSERT INTO I_PROMO_OFFER (ID_PROMO, ID_CONTACT, CONTROL_GROUP, ID_ORGANIZATION,
 SELECT ID_PROMO, ID_CONTACT, CONTROL_GROUP, ID_ORGANIZATION, LOAD_TO_ML, ID_COMPANY, CRM_GUID, LOAD_TO_MC
 from #x
 
-select	ID_PROMO = 102208
-		, [Клиентов на отправку] = sum(iif(CONTROL_GROUP = 0, 1, 0))
-		, [КГ] = sum(iif(CONTROL_GROUP = 1, 1, 0))
-from #x
-GO
-
-
--- ==================================================================================
--- 3. КОПИИ 102209 И 102211 ← 102202 + 102203 (ЦГ и КГ те же)
--- ==================================================================================
-
-if cast(getdate() as date) > '2026-12-13'
-begin
-	raiserror(N'102209/102211: акции прошли — копии не делаются', 10, 1)
-	return
-end
-if (select count(distinct ID_PROMO) from I_PROMO_OFFER (nolock) where ID_PROMO in (102202, 102203)) <> 2
-begin
-	raiserror(N'102209/102211: нет списков серий 102202/102203 — копии не сделаны, раннер повторит', 16, 1)
-	return
-end
-if exists (select 1 from I_PROMO_OFFER (nolock) where ID_PROMO in (102209, 102211))
-begin
-	raiserror(N'102209/102211: списки уже в I_PROMO_OFFER — копии пропущены', 10, 1)
-	return
-end
-
-drop table if exists #src
-select	o.ID_PROMO
-		, o.ID_CONTACT
-		, CONTROL_GROUP = max(o.CONTROL_GROUP)
-		, CRM_GUID = max(o.CRM_GUID)
-into #src
-from I_PROMO_OFFER as o (nolock)
-where o.ID_PROMO in (102202, 102203) and o.ID_COMPANY = 1
-group by o.ID_PROMO, o.ID_CONTACT		-- под NOLOCK строка, которую в этот момент обновляет «MCI List to ML», может прочитаться дважды
-
--- Отток и Спящие: клиент — в одном из двух списков серий
-if exists (select ID_CONTACT from #src group by ID_CONTACT having count(*) > 1)
-begin
-	raiserror(N'102209/102211: клиент есть и в 102202, и в 102203 — копии не сделаны', 16, 1)
-	return
-end
-
-INSERT INTO I_PROMO_OFFER (ID_PROMO, ID_CONTACT, CONTROL_GROUP, ID_ORGANIZATION, LOAD_TO_ML, ID_COMPANY, CRM_GUID, LOAD_TO_MC)
-SELECT t.ID_PROMO, s.ID_CONTACT, s.CONTROL_GROUP, 1, 0, 1, s.CRM_GUID, 1
-from #src as s
-	cross join (values (102209), (102211)) as t (ID_PROMO)
 
 select	ID_PROMO
 		, [Клиентов на отправку] = sum(iif(CONTROL_GROUP = 0, 1, 0))
 		, [КГ] = sum(iif(CONTROL_GROUP = 1, 1, 0))
-from I_PROMO_OFFER (nolock)
-where ID_PROMO in (102209, 102211)
+from #x
 group by ID_PROMO
 order by ID_PROMO
-GO
-
-
--- ==================================================================================
--- 4. КОПИЯ 102210 ← 102208 (ЦГ и КГ те же)
--- ==================================================================================
-
-if cast(getdate() as date) > '2026-12-13'
-begin
-	raiserror(N'102210: акция прошла — копия не делается', 10, 1)
-	return
-end
-if not exists (select 1 from I_PROMO_OFFER (nolock) where ID_PROMO = 102208)
-begin
-	raiserror(N'102210: нет списка 102208 — копия не сделана, раннер повторит', 16, 1)
-	return
-end
-if exists (select 1 from I_PROMO_OFFER (nolock) where ID_PROMO = 102210)
-begin
-	raiserror(N'102210: список уже в I_PROMO_OFFER — копия пропущена', 10, 1)
-	return
-end
-
-INSERT INTO I_PROMO_OFFER (ID_PROMO, ID_CONTACT, CONTROL_GROUP, ID_ORGANIZATION, LOAD_TO_ML, ID_COMPANY, CRM_GUID, LOAD_TO_MC)
-SELECT 102210, ID_CONTACT, max(CONTROL_GROUP), 1, 0, 1, max(CRM_GUID), 1
-from I_PROMO_OFFER (nolock)
-where ID_PROMO = 102208 and ID_COMPANY = 1
-group by ID_CONTACT
-
-select	ID_PROMO = 102210
-		, [Клиентов на отправку] = sum(iif(CONTROL_GROUP = 0, 1, 0))
-		, [КГ] = sum(iif(CONTROL_GROUP = 1, 1, 0))
-from I_PROMO_OFFER (nolock)
-where ID_PROMO = 102210
 GO
