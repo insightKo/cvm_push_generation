@@ -1,23 +1,21 @@
 -- CVM · декабрь 2026 · алкогольные акции 1-й и 2-й недели (решения Елены 30.11.2026):
---   102208 «Активируй 30% кешбэка на игристое» — Активные, Активные LFL и Новые (SEGMENT 1–3), пт–вс 04–06.12;
---   102209 «Активируй 50% кешбэка на игристое» — Отток и Спящие, 04–06.12;
+--   102208 «Активируй 30% кешбэка на игристое» — Активные, Активные LFL и Новые, пт–вс 04–06.12;
+--   102209 «Активируй 50% кешбэка на игристое» — Отток и Спящие (части 5 и 6, КГ по каждой), 04–06.12;
 --   102210 «Вернём 200р. монетами с покупки крепких напитков» — Активные, Активные LFL и Новые, пт–вс 11–13.12;
 --   102211 «Активируй 30% кешбэка на крепкие напитки» — Отток и Спящие, 11–13.12.
--- Списки — отдельная выборка на каждую акцию со своей КГ (Елена: «по акциям на пт и вс отдельные выборки каждую неделю»):
---   102208, 102210 — Активные, Активные LFL и Новые офлайна и омни (ID_SALE_CHANNEL 1, 2), + I_CONTACT (HAS_PUSH = 1, TOKENS = 1),
---     минус I_GLOBAL_CG, минус I_FRAUD_CONTACT; у каждой своя КГ 5 % (RN/20 по BUDGET);
---   102209, 102211 — клиенты серий 102202 (Отток) и 102203 (Спящие) без их КГ (сегмент тот же до конца месяца, КГ серий чистые);
---     у каждой акции своя КГ 10 % (RN/10 по LTV), отдельно по Оттоку и Спящим.
---   Подбор КГ: пока средние ЦГ и КГ не разойдутся меньше чем на 0,05 % (до 1 000 попыток, берётся лучшая).
 -- Механики: 16 «Кешбэк X% с покупки категории» (102208, 102209, 102211), 8 «Кешбэк X р. с покупки категории» (102210).
---   LOAD_TO_ML = 0 (акции с выгодой в Manzana Online), LOAD_TO_MC = 1 (PUSH). Период «после»: финиш + 1 … сгорание монет
---   (следующее воскресенье: 13.12 и 20.12).
--- Замер 30.11 (sql-senior): SEGMENT 1–3 на пуш без ГКГ и фрода — 2 860 460; I_CVM_CONTACT SEGMENT 1–3 — 5 780 060.
+--   Период «после»: финиш + 1 … сгорание монет (следующее воскресенье: 13.12 и 20.12).
+-- Списки — у каждой акции своя новая выборка и своя КГ (Елена 30.11: «по акциям на пт и вс отдельные выборки каждую неделю»,
+--   «серия там не действует для оттока и спящих — просто выбирай заново»): клиенты своего сегмента I_CVM_CONTACT, офлайн и омни
+--   (ID_SALE_CHANNEL 1, 2), + I_CONTACT (HAS_PUSH = 1, TOKENS = 1), минус I_GLOBAL_CG, минус I_FRAUD_CONTACT.
+--   КГ: Активные, Активные LFL и Новые (SEGMENT 1–3) — 5 % (RN/20 по BUDGET); Случайные (4), Отток (5), Спящие (6) — 10 % (RN/10 по LTV);
+--   подбор, пока средние ЦГ и КГ не разойдутся меньше чем на 0,05 % (до 1 000 попыток, берётся лучшая).
+-- LOAD_TO_ML = 0 (акции с выгодой в Manzana Online), LOAD_TO_MC = 1 (PUSH).
+-- Замер 30.11 на пуш без ГКГ и фрода: SEGMENT 1–3 — 2 860 460, 4 — 903 925, 5 — 873 306, 6 — 714 273.
 --
 -- Скрипт для обменника (CVM_API_nightly повторяет до успеха): шапки — только отсутствующие (номер занят другой акцией —
---   ошибка 16, ничего не пишется); списки уже есть хотя бы у одной из 4 акций — сборка пропускается (пишутся одним INSERT);
---   прочитано меньше ~95 % замера — ошибка 16, раннер повторит; нет списков серий 102202/102203 — ошибка 16, раннер повторит
---   (их пишет CVM_102201_102207.sql).
+--   ошибка 16, ничего не пишется); списки уже есть хотя бы у одной акции файла — сборка пропускается (пишутся одним INSERT);
+--   прочитано меньше ~95 % замера — ошибка 16, раннер повторит. От других списков не зависит.
 
 SET QUOTED_IDENTIFIER ON
 SET ANSI_NULLS ON
@@ -67,7 +65,7 @@ GO
 
 
 -- ==================================================================================
--- 2. ОТДЕЛЬНЫЕ ВЫБОРКИ 102208–102211 И КГ
+-- 2. НОВЫЕ ВЫБОРКИ И КГ ПО КАЖДОЙ АКЦИИ
 -- ==================================================================================
 
 if cast(getdate() as date) > '2026-12-13'
@@ -80,11 +78,6 @@ begin
 	raiserror(N'102208–102211: в I_PROMO не все шапки — списки не собраны', 16, 1)
 	return
 end
-if (select count(distinct ID_PROMO) from I_PROMO_OFFER (nolock) where ID_PROMO in (102202, 102203)) <> 2
-begin
-	raiserror(N'102208–102211: нет списков серий 102202/102203 — списки не собраны, раннер повторит', 16, 1)
-	return
-end
 if exists (select 1 from I_PROMO_OFFER (nolock) where ID_PROMO in (102208, 102209, 102210, 102211))
 begin
 	raiserror(N'102208–102211: списки уже в I_PROMO_OFFER — сборка пропущена', 10, 1)
@@ -93,29 +86,31 @@ end
 
 declare @msg nvarchar(400)
 
--- акция → источник: SRC 0 — новая выборка Активных, Активных LFL и Новых; иначе — клиенты серии без её КГ.
--- PART: 1 — КГ 5 % (RN/20 по BUDGET); 4 Случайные, 5 Отток, 6 Спящие — КГ 10 % (RN/10 по LTV); КГ по каждой акции и части своя
+-- акция → сегмент: SRC 0 — Активные, Активные LFL и Новые (SEGMENT 1–3); 4 — Случайные, 5 — Отток, 6 — Спящие.
+-- У каждой акции своя новая выборка (Елена: «по акциям на пт и вс отдельные выборки каждую неделю», «серия там не действует,
+-- выбирай заново»). PART: 1 — КГ 5 % (RN/20 по BUDGET); 4, 5, 6 — КГ 10 % (RN/10 по LTV); КГ по каждой акции и части своя
 drop table if exists #map
 select *
 into #map
 from (values
 	  (102208, 0, 1)
-	, (102209, 102202, 5)
-	, (102209, 102203, 6)
+	, (102209, 5, 5)
+	, (102209, 6, 6)
 	, (102210, 0, 1)
-	, (102211, 102202, 5)
-	, (102211, 102203, 6)
+	, (102211, 5, 5)
+	, (102211, 6, 6)
 ) as v (ID_PROMO, SRC, PART)
 
--- Активные, Активные LFL и Новые офлайна и омни
+-- клиенты SEGMENT 1–6 офлайна и омни
 drop table if exists #a
 select	ID_CONTACT
+		, SEG = max(SEGMENT)
 		, NSEG = count(distinct SEGMENT)
 into #a
 from I_CVM_CONTACT (nolock)
 where ID_COMPANY = 1 and ID_ORGANIZATION = 1
 	and ID_CONTACT <> 0
-	and SEGMENT in (1, 2, 3)
+	and SEGMENT between 1 and 6
 	and ID_SALE_CHANNEL in (1, 2)
 group by ID_CONTACT
 option (maxdop 4)
@@ -128,11 +123,14 @@ end
 
 create clustered columnstore index cci_a on #a
 
--- защита от неполного чтения (замер 30.11: I_CVM_CONTACT SEGMENT 1–3 — 5 780 060, на пуш — 2 860 460)
-declare @n_a bigint = (select count(*) from #a)
-if @n_a < 5400000
+-- защита от неполного чтения I_CVM_CONTACT (замер 30.11: SEGMENT 1–3 — 5 780 060, 4 — 2 126 077, 5 — 1 857 443, 6 — 3 931 501)
+declare @n13 bigint = (select count(*) from #a where SEG <= 3)
+declare @n4 bigint = (select count(*) from #a where SEG = 4)
+declare @n5 bigint = (select count(*) from #a where SEG = 5)
+declare @n6 bigint = (select count(*) from #a where SEG = 6)
+if @n13 < 5400000 or @n4 < 2000000 or @n5 < 1750000 or @n6 < 3700000
 begin
-	set @msg = concat(N'102208–102211: Активных, LFL и Новых ', @n_a, N' — меньше ожидаемого (неполное чтение?), списки не собраны')
+	set @msg = concat(N'102208–102211: клиентов SEGMENT 1–3 / 4 / 5 / 6 — ', @n13, N' / ', @n4, N' / ', @n5, N' / ', @n6, N' — меньше ожидаемого (неполное чтение?), списки не собраны')
 	raiserror(@msg, 16, 1)
 	return
 end
@@ -140,6 +138,7 @@ end
 -- пуш, минус I_GLOBAL_CG, минус I_FRAUD_CONTACT
 drop table if exists #an
 select	a.ID_CONTACT
+		, a.SEG
 		, CRM_GUID = max(b.CRM_GUID)
 into #an
 from	  #a as a
@@ -151,54 +150,45 @@ from	  #a as a
 where b.HAS_PUSH = 1 and b.TOKENS = 1
 	and c.ID_CONTACT is null
 	and not exists (select 1 from I_FRAUD_CONTACT as f (nolock) where f.ID_CONTACT = a.ID_CONTACT and f.ID_COMPANY = 1)
-group by a.ID_CONTACT
+group by a.ID_CONTACT, a.SEG
 
 create clustered columnstore index cci_an on #an
 
-declare @n_an bigint = (select count(*) from #an)
-if @n_an < 2700000
+-- защита от неполного чтения I_CONTACT (замер 30.11 на пуш без ГКГ и фрода: SEGMENT 1–3 — 2 860 460, 4 — 903 925, 5 — 873 306, 6 — 714 273)
+declare @p13 bigint = (select count(*) from #an where SEG <= 3)
+declare @p4 bigint = (select count(*) from #an where SEG = 4)
+declare @p5 bigint = (select count(*) from #an where SEG = 5)
+declare @p6 bigint = (select count(*) from #an where SEG = 6)
+if @p13 < 2700000 or @p4 < 850000 or @p5 < 820000 or @p6 < 670000
 begin
-	set @msg = concat(N'102208–102211: Активных, LFL и Новых на пуш ', @n_an, N' — меньше ожидаемого (неполное чтение I_CONTACT?), списки не собраны')
+	set @msg = concat(N'102208–102211: на пуш SEGMENT 1–3 / 4 / 5 / 6 — ', @p13, N' / ', @p4, N' / ', @p5, N' / ', @p6, N' — меньше ожидаемого (неполное чтение I_CONTACT?), списки не собраны')
 	raiserror(@msg, 16, 1)
 	return
 end
-
--- клиенты серий без их КГ (Елена: сегмент Случайных, Оттока и Спящих один и тот же до конца месяца; КГ серий — без наших акций)
-drop table if exists #ser
-select	ID_PROMO
-		, ID_CONTACT
-		, CRM_GUID = max(CRM_GUID)
-into #ser
-from I_PROMO_OFFER (nolock)
-where ID_PROMO in (102202, 102203) and ID_COMPANY = 1 and CONTROL_GROUP = 0
-group by ID_PROMO, ID_CONTACT		-- под NOLOCK строка, которую в этот момент обновляет «MCI List to ML», может прочитаться дважды
-
-create clustered columnstore index cci_ser on #ser
 
 drop table if exists #x
 select	m.ID_PROMO, n.ID_CONTACT, CONTROL_GROUP = 0, ID_ORGANIZATION = 1, LOAD_TO_ML = 0, ID_COMPANY = 1, n.CRM_GUID, LOAD_TO_MC = 1, m.PART
 into #x
 from #map as m
 	join #an as n
-	on m.SRC = 0
+	on m.SRC = 0 and n.SEG <= 3
 union all
-select	m.ID_PROMO, s.ID_CONTACT, 0, 1, 0, 1, s.CRM_GUID, 1, m.PART
+select	m.ID_PROMO, n.ID_CONTACT, 0, 1, 0, 1, n.CRM_GUID, 1, m.PART
 from #map as m
-	join #ser as s
-	on s.ID_PROMO = m.SRC
+	join #an as n
+	on m.SRC > 0 and n.SEG = m.SRC
 
 create clustered columnstore index cci_x on #x
 
--- клиент в акции один раз (у акций на Отток и Спящих два источника — клиент не может быть в обоих)
+-- клиент в акции один раз
 if exists (select ID_PROMO, ID_CONTACT from #x group by ID_PROMO, ID_CONTACT having count(*) > 1)
 begin
 	raiserror(N'102208–102211: клиент попал в акцию дважды — списки не собраны', 16, 1)
 	return
 end
 
-declare @n_ser bigint = (select count(*) from #ser)
 declare @n_x bigint = (select count(*) from #x)
-set @msg = concat(N'102208–102211: Активных, LFL и Новых на пуш ', @n_an, N', клиентов серий без КГ ', @n_ser, N', строк списков ', @n_x)
+set @msg = concat(N'102208–102211: на пуш SEGMENT 1–3 / 4 / 5 / 6 — ', @p13, N' / ', @p4, N' / ', @p5, N' / ', @p6, N', строк списков ', @n_x)
 raiserror(@msg, 0, 1) with nowait
 
 
