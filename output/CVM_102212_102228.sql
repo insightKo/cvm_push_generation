@@ -353,6 +353,7 @@ end
 close parts
 deallocate parts
 
+create clustered columnstore index cci_cg on #cg
 
 UPDATE d
 SET CONTROL_GROUP=1
