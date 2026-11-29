@@ -1,0 +1,64 @@
+< -- 1. ШАПКИ 101579–101643 В I_PROMO (заводятся, только если их нет)
+> -- 1. ШАПКИ 101644–101708 В I_PROMO (заводятся, только если их нет)
+< if cast(getdate() as date) > '2026-11-18'
+> if cast(getdate() as date) > '2026-12-02'
+< 	raiserror(N'DCO 18.11: promo day is over - headers skipped, file can be removed', 10, 1)
+> 	raiserror(N'DCO 02.12: promo day is over - headers skipped, file can be removed', 10, 1)
+< declare @d date = '2026-11-18'		-- старт и финиш (ср)
+> declare @d date = '2026-12-02'		-- старт и финиш (ср)
+< -- 2. СБОРКА СПИСКОВ 101579–101643
+> -- 2. СБОРКА СПИСКОВ 101644–101708
+< if cast(getdate() as date) > '2026-11-18'
+> if cast(getdate() as date) > '2026-12-02'
+< 	raiserror(N'DCO 18.11: promo day is over - lists skipped, file can be removed', 10, 1)
+> 	raiserror(N'DCO 02.12: promo day is over - lists skipped, file can be removed', 10, 1)
+< if (select count(distinct ID_PROMO) from I_PROMO (nolock) where ID_PROMO between 101579 and 101643 and ID_COMPANY = 1) < 65
+> if (select count(distinct ID_PROMO) from I_PROMO (nolock) where ID_PROMO between 101644 and 101708 and ID_COMPANY = 1) < 65
+< 	raiserror(N'DCO 18.11: headers 101579-101643 missing or number taken by another promo - nothing written', 16, 1)
+> 	raiserror(N'DCO 02.12: headers 101644-101708 missing or number taken by another promo - nothing written', 16, 1)
+< -- раздача на 18.11 (ru: cvm-api:/tmp/dco1811/assign18.log) — эталон для сверки чтения и для защиты 80%
+> -- раздача на 02.12 (ru: cvm-api:/tmp/dco0212/assign.log) — эталон для сверки чтения и для защиты 80%
+< 	  (101579,   29472), (101580,   72356), (101581,   86847), (101582,   82153), (101583,   53363), (101584,  324762), (101585,   19040)
+< 	, (101586,   77580), (101587,   53468), (101588,   14988), (101589,   48030), (101590,   36469), (101591,  105230), (101592,   67343)
+< 	, (101593,   81947), (101594,   17922), (101595,   13311), (101596,   11413), (101597,   19547), (101598,   21875), (101599,   40942)
+< 	, (101600,   24425), (101601,   53808), (101602,   38812), (101603,   45043), (101604,   39160), (101605,  111279), (101606,   55366)
+< 	, (101607,   25327), (101608,  150950), (101609,  126226), (101610,   26419), (101611,   14438), (101612,   45668), (101613,   23848)
+< 	, (101614,   29224), (101615,   16861), (101616,   16855), (101617,   27400), (101618,   11431), (101619,   28885), (101620,    9979)
+< 	, (101621,   13032), (101622,   15102), (101623,   46542), (101624,   11267), (101625,   14372), (101626,   34146), (101627,   30482)
+< 	, (101628,   20729), (101629,   62332), (101630,   60665), (101631,   29560), (101632,  147945), (101633,   25526), (101634,   20261)
+< 	, (101635,   15847), (101636,    5335), (101637,   17946), (101638,   16043), (101639,   23099), (101640,   41026), (101641,   12152)
+< 	, (101642,   48297), (101643,   17219)
+> 	  (101644,  127098), (101645,  105797), (101646,  106566), (101647,   91770), (101648,   48439), (101649,   60595), (101650,   35059)
+> 	, (101651,   31110), (101652,   29215), (101653,   28689), (101654,   25286), (101655,   31307), (101656,   21642), (101657,   32348)
+> 	, (101658,   28908), (101659,   21605), (101660,   35982), (101661,   45782), (101662,   26549), (101663,   23702), (101664,   23177)
+> 	, (101665,   14794), (101666,   20741), (101667,   16184), (101668,   15579), (101669,   16115), (101670,   16351), (101671,   34600)
+> 	, (101672,   20625), (101673,   21172), (101674,   26317), (101675,   13239), (101676,   25957), (101677,   17526), (101678,   12999)
+> 	, (101679,   19434), (101680,   14010), (101681,   21844), (101682,   10289), (101683,   12501), (101684,   18810), (101685,   21395)
+> 	, (101686,   16520), (101687,   15694), (101688,   19884), (101689,   20578), (101690,   10842), (101691,   20936), (101692,   13320)
+> 	, (101693,   23440), (101694,   20225), (101695,   10383), (101696,   21628), (101697,   18611), (101698,   20945), (101699,   11770)
+> 	, (101700,   10263), (101701,   14444), (101702,    9911), (101703,   19971), (101704,   20359), (101705,   19643), (101706,   22330)
+> 	, (101707,   18164), (101708,   17379)
+< 	raiserror(N'DCO 18.11: all 65 lists already in I_PROMO_OFFER - skipped', 10, 1)
+> 	raiserror(N'DCO 02.12: all 65 lists already in I_PROMO_OFFER - skipped', 10, 1)
+< -- раздача из базы списков портала (2 928 387 строк, клиент один раз)
+> -- раздача из базы списков портала (1 768 348 строк, клиент один раз)
+< from openquery(CVM_PORTAL, ''select id_promo, id_contact from lists.dco_20261118'')'
+> from openquery(CVM_PORTAL, ''select id_promo, id_contact from lists.dco_20261202'')'
+< 	set @msg = concat(N'DCO 18.11: read ', @n, N' rows from portal lists, expected ', @n_ref, N' distinct by 65 lists as in #ref - nothing written')
+> 	set @msg = concat(N'DCO 02.12: read ', @n, N' rows from portal lists, expected ', @n_ref, N' distinct by 65 lists as in #ref - nothing written')
+< 	set @msg = (select top 1 concat(N'DCO 18.11: list ', r.ID_PROMO, N' has ', isnull(x.N, 0), N' clients - less than 80%% of ', r.N_REF, N', nothing written')
+> 	set @msg = (select top 1 concat(N'DCO 02.12: list ', r.ID_PROMO, N' has ', isnull(x.N, 0), N' clients - less than 80%% of ', r.N_REF, N', nothing written')
+< -- КГ 5% по каждой акции: страты RN/20 по MIN_DATA, COST_DISCOUNT, LAST_DATA, из страты одна случайная строка;
+> -- КГ 10% по каждой акции: страты RN/10 по MIN_DATA, COST_DISCOUNT, LAST_DATA, из страты одна случайная строка;
+< 		, SEGMENT = RN/20
+> 		, SEGMENT = RN/10
+< 	set @msg = concat(N'DCO 18.11: CG iteration ', @iter, N', accepted ', (select count(*) from #ok), N' of ', 65 - (select count(*) from #done))
+> 	set @msg = concat(N'DCO 02.12: CG iteration ', @iter, N', accepted ', (select count(*) from #ok), N' of ', 65 - (select count(*) from #done))
+< 		set @msg = concat(N'DCO 18.11: list ', @id, N' written by another run - skipped')
+> 		set @msg = concat(N'DCO 02.12: list ', @id, N' written by another run - skipped')
+< 			   where ID_PROMO between 101579 and 101643 and ID_COMPANY = 1 and ID_ORGANIZATION = 1
+> 			   where ID_PROMO between 101644 and 101708 and ID_COMPANY = 1 and ID_ORGANIZATION = 1
+< where p.ID_PROMO between 101579 and 101643 and p.ID_COMPANY = 1
+> where p.ID_PROMO between 101644 and 101708 and p.ID_COMPANY = 1
+< 	set @msg = concat(N'DCO 18.11: CG not found in ', @iter, N' iterations for ', (select count(*) from #ref r where r.ID_PROMO not in (select ID_PROMO from #done) and r.ID_PROMO not in (select ID_PROMO from #ok)), N' lists - will retry')
+> 	set @msg = concat(N'DCO 02.12: CG not found in ', @iter, N' iterations for ', (select count(*) from #ref r where r.ID_PROMO not in (select ID_PROMO from #done) and r.ID_PROMO not in (select ID_PROMO from #ok)), N' lists - will retry')
