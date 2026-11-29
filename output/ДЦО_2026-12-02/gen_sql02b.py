@@ -10,7 +10,8 @@ src = (ROOT / "output/CVM_DCO_20261118.sql").read_text(encoding="utf-8")
 P = json.load(open(H / "promos02b.json", encoding="utf-8"))
 ref = {int(a): int(b) for a, b in (l.split("\t") for l in open(H / "refs02b.tsv", encoding="utf-8") if l.strip())}
 nums = [p["num"] for p in P]
-assert sorted(ref) == nums and nums == list(range(nums[0], nums[0] + len(nums))), "номера подряд и как в раздаче"
+assert sorted(ref) == nums and nums == sorted(set(nums)), "номера как в раздаче"
+assert 101726 not in nums, "101726 снята 30.11: растворимый кофе не промотируем"   # номера подряд, кроме снятой 101726
 assert nums[0] == 101709 and nums[-1] == 101743
 assert min(ref.values()) > 0, "акция без клиентов"   # ревью sql-senior 30.11, страховка Б
 lo, hi, n = nums[0], nums[-1], len(nums)

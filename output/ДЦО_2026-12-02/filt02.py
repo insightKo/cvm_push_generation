@@ -8,6 +8,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 GROUPS_OFF, ENERGY = {3, 7, 20}, {1316}
 SAUCE = {1073, 1042, 1051, 1052, 1057, 1063, 1068, 1081, 1092, 1104, 1662}
 CHEAP_SMALL = {1289, 1295, 1299, 1300}
+INSTANT_COFFEE = {1387, 1391}   # растворимый кофе и 3в1 не промотируем (dixy-rules kz; 30.11 из набора 02.12 снята 101726 Нескафе Раф)
 NONFOOD_GRP = {13, 14, 17, 18, 19}
 BABY_NONFOOD = {1511, 1513, 1514, 1516, 1517, 1522, 1523, 1524, 1525, 1526, 1527, 1528, 1529, 1530, 1531, 1533, 1535, 1536, 1537,
                 1544, 1545, 1546, 1550, 1552}
@@ -17,6 +18,8 @@ for r in rows:
     if not r["cat"]:
         why["без категории"] += 1; continue
     k, g = int(r["cat"]), int(r["grp"])
+    if k in INSTANT_COFFEE:
+        why["растворимый кофе"] += 1; continue
     if g in GROUPS_OFF or k in ENERGY:
         why["алкоголь/табак/энергетики/служебное"] += 1; continue
     if int(r["shops"] or 0) < 500:
