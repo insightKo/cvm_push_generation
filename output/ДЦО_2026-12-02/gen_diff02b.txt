@@ -1,0 +1,42 @@
+1,3c1,3
+< # ДЦО 02.12: output/CVM_DCO_20261202.sql из скрипта 18.11 (ревью sql-senior, выполнен 18.11) — меняются дата, номера, количество,
+< # названия, эталон раздачи (#ref), транспортная таблица, шапка-описание (head02.txt) и КГ 5 % → 10 % (RN/20 → RN/10).
+< # Вход: promos02.json (num, name, ml), refs02.tsv (id_promo<TAB>n), head02.txt.
+---
+> # ДЦО 02.12, добавка 35 акций: output/CVM_DCO_20261202b.sql из скрипта 18.11 (ревью sql-senior, выполнен 18.11) — как gen_sql02.py
+> # (тот же набор замен, КГ 10 %), отличаются только: номера 101709–101743, транспортная таблица lists.dco_20261202b,
+> # метка в сообщениях «DCO 02.12 add», шапка-описание head02b.txt. Вход: promos02b.json, refs02b.tsv (id_promo<TAB>n), head02b.txt.
+10,11c10,11
+< P = json.load(open(H / "promos02.json", encoding="utf-8"))
+< ref = {int(a): int(b) for a, b in (l.split("\t") for l in open(H / "refs02.tsv", encoding="utf-8") if l.strip())}
+---
+> P = json.load(open(H / "promos02b.json", encoding="utf-8"))
+> ref = {int(a): int(b) for a, b in (l.split("\t") for l in open(H / "refs02b.tsv", encoding="utf-8") if l.strip())}
+13a14
+> assert nums[0] == 101709 and nums[-1] == 101743
+17c18
+< head = (H / "head02.txt").read_text(encoding="utf-8").format(n=n, lo=lo, hi=hi, total=sp(total)).rstrip("\n") + "\n"
+---
+> head = (H / "head02b.txt").read_text(encoding="utf-8").format(n=n, lo=lo, hi=hi, total=sp(total)).rstrip("\n") + "\n"
+19c20
+< rep = [("'2026-11-18'", "'2026-12-02'"), ("DCO 18.11", "DCO 02.12"),
+---
+> rep = [("'2026-11-18'", "'2026-12-02'"), ("DCO 18.11", "DCO 02.12 add"),
+24c25
+<        ("lists.dco_20261118", "lists.dco_20261202"),
+---
+>        ("lists.dco_20261118", "lists.dco_20261202b"),
+26c27
+<        ("-- раздача на 18.11 (ru: cvm-api:/tmp/dco1811/assign18.log)", "-- раздача на 02.12 (ru: cvm-api:/tmp/dco0212/assign.log)"),
+---
+>        ("-- раздача на 18.11 (ru: cvm-api:/tmp/dco1811/assign18.log)", "-- раздача добавки на 02.12 (ru: cvm-api:/tmp/dco0212b, dco02b_pull)"),
+44,45c45,46
+< old = {str(x) for x in range(101579, 101644)}
+< left = [x for x in re.findall(r"\b10\d{4}\b", body) if x in old] + re.findall(r"18\.11|20261118|2026-11-18|dco1811|RN/20|КГ 5%", body)
+---
+> old = {str(x) for x in range(101579, 101644)} | {str(x) for x in range(101644, 101709)}
+> left = [x for x in re.findall(r"\b10\d{4}\b", body) if x in old] + re.findall(r"18\.11|20261118|2026-11-18|dco1811|RN/20|КГ 5%|dco_20261202\b", body)
+48c49
+< (ROOT / "output/CVM_DCO_20261202.sql").write_text(out, encoding="utf-8", newline="\n")
+---
+> (ROOT / "output/CVM_DCO_20261202b.sql").write_text(out, encoding="utf-8", newline="\n")
